@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset='UTF-8'>
+<title>智蒙云 - 蒙古语智能传承与学习平台</title>
+<link rel='stylesheet' href='css/font.css'>
+<link rel='stylesheet' href='css/style.css'>
+<script src='https://unpkg.com/vue@3.2.31/dist/vue.global.js'></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.21/mammoth.browser.min.js"></script>
+</head>
+<body>
+
+<div id="app">
+  <div class="app-container">
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+      <div class="logo">
+        <h2>{{ t('title') }}</h2>
+      </div>
+      <nav class="menu">
+        <a href="#translation" :class="['menu-item', { active: activeModule === 'translation' }]" @click.prevent="activeModule = 'translation'">
+          <span class="icon">🔄</span> {{ t('menu.translation') }}
+        </a>
+        <a href="#ocr" :class="['menu-item', { active: activeModule === 'ocr' }]" @click.prevent="activeModule = 'ocr'">
+          <span class="icon">📷</span> {{ t('menu.ocr') }}
+        </a>
+        <a href="#culture" :class="['menu-item', { active: activeModule === 'culture' }]" @click.prevent="activeModule = 'culture'">
+          <span class="icon">📚</span> {{ t('menu.culture') }}
+        </a>
+        <a href="#learning" :class="['menu-item', { active: activeModule === 'learning' }]" @click.prevent="activeModule = 'learning'">
+          <span class="icon">🎯</span> {{ t('menu.learning') }}
+        </a>
+        <a href="#flashcard" :class="['menu-item', { active: activeModule === 'flashcard' }]" @click.prevent="activeModule = 'flashcard'; loadFlashcards()">
+          <span class="icon">📇</span> {{ t('menu.flashcard') }}
+        </a>
+        <a href="#editor" :class="['menu-item', { active: activeModule === 'editor' }]" @click.prevent="activeModule = 'editor'">
+          <span class="icon">✍️</span> {{ t('menu.editor') }}
+        </a>
+        <a href="#dashboard" :class="['menu-item', { active: activeModule === 'dashboard' }]" @click.prevent="activeModule = 'dashboard'" v-if="userInfo">
+          <span class="icon">📊</span> {{ t('menu.dashboard') }}
+        </a>
+      </nav>
+      
+      <div class="sidebar-bottom">
+        <div class="lang-switch">
+          <button :class="{ active: sysLang === 'zh' }" @click="sysLang = 'zh'">中文</button>
+          <button :class="{ active: sysLang === 'mn' }" @click="sysLang = 'mn'">ᠮᠣᠩᠭᠣᠯ</button>
+        </div>
+        
+        <div class="user-auth" v-if="!userInfo">
+          <button class="btn-login" @click="showLoginModal = true">{{ t('auth.login') }}</button>
+          <button class="btn-register" @click="showRegisterModal = true">{{ t('auth.register') }}</button>
+        </div>
+        <div class="user-profile-enhanced" v-else @click="activeModule = 'dashboard'">
+          <div class="avatar-container">
+            <div class="avatar">{{ userInfo.nickname ? userInfo.nickname.charAt(0).toUpperCase() : 'U' }}</div>
+            <div class="status-dot"></div>
+          </div>
+          <div class="user-info-text">
+            <span class="username">{{ userInfo.nickname || userInfo.username }}</span>
+            <span class="user-level">{{ t('dashboard.level') }}</span>
+          </div>
+          <button class="btn-logout-icon" @click.stop="logout" :title="t('auth.logout')">
+            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+      
+      <!-- 翻译模块 -->
+      <section v-show="activeModule === 'translation'" class="module translation-module">
+        <header class="module-header">
+          <h1>{{ t('trans.title') }}</h1>
+        </header>
+        
+        <div class="translation-container">
+          <div class="lang-controls">
+            <div class="lang-select-group">
+              <label>{{ t('trans.sourceLang') }}</label>
+              <select v-model="sourceLang">
+                <option value="zh">{{ t('lang.zh') }}</option>
+                <option value="mn">{{ t('lang.mn') }}</option>
+              </select>
+            </div>
+            
+            <button class="btn-swap" @click="swapLang">
+              <span class="icon">🔁</span> {{ t('trans.swapBtn') }}
+            </button>
+            
+            <div class="lang-select-group">
+              <label>{{ t('trans.targetLang') }}</label>
+              <select v-model="targetLang">
+                <option value="zh">{{ t('lang.zh') }}</option>
+                <option value="mn">{{ t('lang.mn') }}</option>
+              </select>
+            </div>
+          </div>
+          
+          <div class="text-areas">
+            <div class="input-area relative">
+              <textarea 
+                v-model="inputText" 
+                class="text-input" 
+                :class="{'mn-text': sourceLang === 'mn'}"
+                :placeholder="t('trans.inputPlaceholder')"
+                @focus="handleFocus"
+                @blur="handleBlur"
+              ></textarea>
+              
+              <!-- 虚拟键盘 -->
+              <div class="virtual-keyboard" v-show="showKeyboard && sourceLang === 'mn'" @mousedown.prevent>
+                <div class="keyboard-row" v-for="(row, idx) in keyboardLayout" :key="idx">
+                  <button v-for="key in row" :key="key" class="key-btn" @click.prevent="insertChar(key)">{{ key }}</button>
+                </div>
+                <div class="keyboard-row">
+                  <button class="key-btn key-space" @click.prevent="insertChar(' ')">Space</button>
+                  <button class="key-btn key-backspace" @click.prevent="backspace()">⌫</button>
+                  <button class="key-btn key-close" @click.prevent="showKeyboard = false">▼</button>
+                </div>
+              </div>
+            </div>
+            
+            <div class="output-area">
+              <div 
+                class="text-output" 
+                :class="{'mn-text': targetLang === 'mn', 'placeholder-text': !outputText}"
+                v-html="highlightedOutputText"
+              ></div>
+            </div>
+          </div>
+          
+          <div class="action-bar">
+            <button class="btn-primary" @click="translateText" :disabled="isLoading">
+              <span v-if="isLoading" class="spinner"></span>
+              {{ isLoading ? t('trans.translating') : t('trans.translateBtn') }}
+            </button>
+            <button class="btn-secondary" @click="copyText(outputText)" :disabled="!outputText">
+              {{ t('trans.copyBtn') }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- OCR模块 -->
+      <section v-show="activeModule === 'ocr'" class="module ocr-module">
+        <header class="module-header">
+          <h1>{{ t('ocr.title') }}</h1>
+        </header>
+        
+        <div class="ocr-container">
+          <div class="upload-area" @dragover.prevent @drop.prevent="handleDrop" @click="triggerFileInput">
+            <input type="file" ref="fileInput" accept="image/*" style="display: none" @change="handleFileChange">
+            <div class="upload-icon">📁</div>
+            <p>{{ t('ocr.uploadDesc') }}</p>
+            <span class="upload-hint">{{ t('ocr.supportFormat') }}</span>
+          </div>
+          
+          <div class="image-preview" v-if="previewImage">
+            <img :src="previewImage" alt="Preview">
+            <button class="btn-clear" @click.stop="clearImage">✕</button>
+          </div>
+          
+          <div class="ocr-controls">
+            <div class="lang-select-group">
+              <label>{{ t('ocr.recognizeLang') }}</label>
+              <select v-model="ocrLang">
+                <option value="both">{{ t('lang.both') }}</option>
+                <option value="mn">{{ t('lang.mn') }}</option>
+                <option value="zh">{{ t('lang.zh') }}</option>
+              </select>
+            </div>
+            <button class="btn-primary" @click="recognizeImage" :disabled="!selectedFile || isLoading">
+              <span v-if="isLoading" class="spinner"></span>
+              {{ isLoading ? t('ocr.recognizing') : t('ocr.startRecognize') }}
+            </button>
+          </div>
+          
+          <div class="ocr-result" v-if="ocrText || isLoading">
+            <h3>{{ t('ocr.resultTitle') }}</h3>
+            <div class="text-output" v-html="highlightedOcrText"></div>
+            <div class="action-bar mt-10">
+              <button class="btn-secondary" @click="copyText(ocrText)">{{ t('ocr.copyResult') }}</button>
+              <button class="btn-primary" @click="translateOcrResult">{{ t('ocr.translateResult') }}</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 文化资源库模块 -->
+      <section v-show="activeModule === 'culture'" class="module culture-module">
+        <header class="module-header">
+          <h1>{{ t('culture.title') }}</h1>
+          <div class="tabs">
+            <button :class="{active: activeCultureTab === 'tab1'}" @click="activeCultureTab = 'tab1'">{{ t('culture.tab1') }}</button>
+            <button :class="{active: activeCultureTab === 'tab2'}" @click="activeCultureTab = 'tab2'">{{ t('culture.tab2') }}</button>
+            <button :class="{active: activeCultureTab === 'tab3'}" @click="activeCultureTab = 'tab3'">{{ t('culture.tab3') }}</button>
+          </div>
+        </header>
+        
+        <div class="culture-content">
+          <!-- 词条列表 -->
+          <div v-show="activeCultureTab === 'tab1'" class="term-grid">
+            <div class="term-card" v-for="term in cultureTerms" :key="term.name" @click="showTermDetail(term)">
+              <h3 class="term-title-mn">{{ term.mongolian }}</h3>
+              <h4 class="term-title-zh" v-show="sysLang === 'zh'">{{ term.name }}</h4>
+              <p class="term-desc" v-show="sysLang === 'zh'">{{ term.shortDesc }}</p>
+            </div>
+          </div>
+          
+          <!-- 文学作品 -->
+          <div v-show="activeCultureTab === 'tab2'" class="literature-list">
+            <div class="book-card" v-for="book in literatureBooks" :key="book.title" @click="readBook(book)">
+              <div class="book-cover">
+                <span class="book-title-mn">{{ book.mongolianTitle }}</span>
+              </div>
+              <div class="book-info">
+                <h3 v-show="sysLang === 'zh'">{{ book.title }}</h3>
+                <p v-show="sysLang === 'zh'">{{ t('culture.author') }}: {{ book.author }}</p>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 特色图像 -->
+          <div v-show="activeCultureTab === 'tab3'" class="gallery-grid">
+            <div class="gallery-item">
+              <div class="img-placeholder" style="background: #e0d0b0">{{ t('culture.gallery1') }}</div>
+            </div>
+            <div class="gallery-item">
+              <div class="img-placeholder" style="background: #d0c0a0">{{ t('culture.gallery2') }}</div>
+            </div>
+            <div class="gallery-item">
+              <div class="img-placeholder" style="background: #c0b090">{{ t('culture.gallery3') }}</div>
+            </div>
+            <div class="gallery-item">
+              <div class="img-placeholder" style="background: #b0a080">{{ t('culture.gallery4') }}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 学习模块 (关卡挑战) -->
+      <section v-show="activeModule === 'learning'" class="module learning-module">
+        <header class="module-header">
+          <h1>{{ t('menu.learning') }}</h1>
+          <div class="learning-mode-switcher" v-if="!currentLevel">
+            <button class="mode-btn active">{{ t('learning.levelMode') }}</button>
+            <button class="mode-btn" @click="activeModule = 'flashcard'; loadFlashcards()">{{ t('learning.cardMode') }}</button>
+          </div>
+        </header>
+        
+        <div class="learning-container">
+          <!-- 关卡列表 -->
+          <div v-if="!currentLevel" class="level-grid">
+            <div class="level-card" v-for="level in levels" :key="level.id" 
+                 :class="{completed: userProgress[level.id]?.completed}"
+                 @click="startLevel(level)">
+              <div class="level-icon">{{ level.icon || '🎯' }}</div>
+              <div class="level-info">
+                <h3>{{ sysLang === 'mn' && (level.titleMn || level.nameMn) ? (level.titleMn || level.nameMn) : (level.title || level.name) }}</h3>
+                <p>{{ sysLang === 'mn' && (level.descMn || level.descriptionMn) ? (level.descMn || level.descriptionMn) : (level.desc || level.description) }}</p>
+              </div>
+              <div class="level-status" v-if="userProgress[level.id]">
+                <span class="score">{{ t('learning.highScore') }}: {{ userProgress[level.id].score }}</span>
+                <span class="badge" v-if="userProgress[level.id].completed">✓</span>
+              </div>
+            </div>
+            <div class="level-card empty-state" v-if="levels.length === 0">
+              <p>{{ t('learning.noData') }}</p>
+            </div>
+          </div>
+          
+          <!-- 学习界面 -->
+          <div v-else class="learning-active">
+            <div class="learning-header">
+              <button class="btn-back" @click="currentLevel = null">← {{ t('learning.backList') }}</button>
+              <h2>{{ currentLevel.name }}</h2>
+              <div class="progress-bar">
+                <div class="progress-fill" :style="{width: ((currentVocabIndex) / vocabularies.length * 100) + '%'}"></div>
+              </div>
+            </div>
+            
+            <div class="quiz-area" v-if="!levelCompleted && currentVocab">
+              <div class="question-card">
+                <div class="word-mn">{{ currentVocab.mongolian }}</div>
+                <div class="word-pron">[{{ currentVocab.pronunciation }}]</div>
+              </div>
+              
+              <div class="options-grid">
+                <p class="instruction">{{ t('learning.selectTrans') }}</p>
+                <button 
+                  v-for="(opt, idx) in currentOptions" 
+                  :key="idx"
+                  class="option-btn"
+                  :class="{
+                    selected: selectedOption === opt,
+                    correct: showResult && opt === currentVocab.chinese,
+                    wrong: showResult && selectedOption === opt && opt !== currentVocab.chinese
+                  }"
+                  @click="!showResult && (selectedOption = opt)"
+                >
+                  {{ opt }}
+                </button>
+              </div>
+              
+              <div class="quiz-actions">
+                <button 
+                  class="btn-primary" 
+                  v-if="!showResult" 
+                  :disabled="!selectedOption"
+                  @click="checkAnswer"
+                >
+                  {{ t('learning.confirm') }}
+                </button>
+                <button 
+                  class="btn-primary" 
+                  v-else
+                  @click="nextQuestion"
+                >
+                  {{ t('learning.continue') }}
+                </button>
+              </div>
+            </div>
+            
+            <div class="result-area" v-if="levelCompleted">
+              <div class="trophy">🏆</div>
+              <h2>{{ t('learning.completed') }}</h2>
+              <p class="final-score">{{ t('learning.yourScore') }}: <span>{{ currentScore }}</span> / {{ vocabularies.length }}</p>
+              <button class="btn-primary mt-20" @click="finishLevel">{{ t('learning.finishReturn') }}</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 单词卡模块 -->
+      <section v-show="activeModule === 'flashcard'" class="module flashcard-module">
+        <header class="module-header">
+          <h1>{{ t('menu.flashcard') }}</h1>
+          <div class="learning-mode-switcher">
+            <button class="mode-btn" @click="activeModule = 'learning'">{{ t('learning.levelMode') }}</button>
+            <button class="mode-btn active">{{ t('learning.cardMode') }}</button>
+          </div>
+        </header>
+
+        <div class="learning-container">
+          <div class="flashcard-container">
+            <div class="category-tabs" style="margin-bottom: 20px; display: flex; gap: 10px; justify-content: center;">
+              <button class="btn-secondary" :class="{active: currentFlashcardCategory === 'easy'}" @click="setFlashcardCategory('easy')">{{ t('learning.easy') }}</button>
+              <button class="btn-secondary" :class="{active: currentFlashcardCategory === 'medium'}" @click="setFlashcardCategory('medium')">{{ t('learning.medium') }}</button>
+              <button class="btn-secondary" :class="{active: currentFlashcardCategory === 'hard'}" @click="setFlashcardCategory('hard')">{{ t('learning.hard') }}</button>
+            </div>
+            
+            <div class="flashcard-viewer" v-if="flashcards.length > 0">
+              <div class="flashcard" :class="{flipped: flashcardFlipped}" @click="flipFlashcard">
+                <div class="flashcard-inner">
+                  <div class="card-front">
+                    <span class="card-mn">{{ currentFlashcard?.mn }}</span>
+                    <span class="card-hint">{{ t('learning.clickToFlip') }}</span>
+                  </div>
+                  <div class="card-back">
+                    <span class="card-zh">{{ currentFlashcard?.zh }}</span>
+                    <span class="card-hint">{{ t('learning.clickToReturn') }}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="flashcard-controls mt-20" style="display: flex; justify-content: center; gap: 20px; align-items: center;">
+                <button class="btn-secondary" @click="prevFlashcard" :disabled="flashcardIndex === 0">{{ t('learning.prevCard') }}</button>
+                <span>{{ flashcardIndex + 1 }} / {{ flashcards.length }}</span>
+                <button class="btn-primary" @click="nextFlashcard" :disabled="flashcardIndex === flashcards.length - 1">{{ t('learning.nextCard') }}</button>
+              </div>
+            </div>
+            <div v-else style="text-align: center; padding: 40px; color: #666;">
+              <p>{{ t('learning.loadingCards') }}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 编辑器模块 -->
+      <section v-show="activeModule === 'editor'" class="module editor-module">
+        <header class="module-header">
+          <h1>{{ t('editor.title') }}</h1>
+        </header>
+        
+        <div class="editor-container">
+          <div class="editor-toolbar">
+            <select v-model="selectedFont" @change="applyFormat('fontName', selectedFont)">
+              <option value="Microsoft YaHei">{{ t('editor.defaultFont') }}</option>
+              <option value="Mongolian Baiti">Mongolian Baiti</option>
+              <option v-for="font in mongolianFonts" :key="font.font" :value="font.font">{{ font.name }} ({{ font.font }})</option>
+            </select>
+            
+            <button class="tool-btn" @click="applyFormat('bold')" :title="t('editor.bold')"><b>B</b></button>
+            <button class="tool-btn" @click="applyFormat('italic')" :title="t('editor.italic')"><i>I</i></button>
+            <button class="tool-btn" @click="applyFormat('underline')" :title="t('editor.underline')"><u>U</u></button>
+            <div class="divider"></div>
+            <button class="tool-btn" @click="applyFormat('justifyLeft')" :title="t('editor.alignLeft')">⫷</button>
+            <button class="tool-btn" @click="applyFormat('justifyCenter')" :title="t('editor.alignCenter')">☰</button>
+            <button class="tool-btn" @click="applyFormat('justifyRight')" :title="t('editor.alignRight')">⫸</button>
+            <div class="divider"></div>
+            <button class="tool-btn" @click="$refs.imgUpload.click()" :title="t('editor.insertImage')">🖼️</button>
+            <input type="file" ref="imgUpload" style="display:none" accept="image/*" @change="insertImage">
+            <button class="tool-btn" @click="showEditorKeyboard = !showEditorKeyboard" :title="t('editor.keyboard')">⌨️</button>
+            <div class="divider"></div>
+            <button class="tool-btn" @click="$refs.fileImport.click()" :title="t('editor.importFile')">📁 {{ t('editor.importFile').split('(')[0] }}</button>
+            <input type="file" ref="fileImport" style="display:none" accept=".txt,.html,.docx,.doc" @change="importDoc">
+            
+            <div class="export-dropdown relative">
+              <button class="tool-btn" @click="showExportMenu = !showExportMenu" :title="t('editor.exportFile')">💾 {{ t('editor.exportFile') }} ▼</button>
+              <div class="context-menu" v-show="showExportMenu" style="top: 100%; left: 0; z-index: 100;">
+                <div class="menu-item" @click="exportDoc('txt')">{{ t('editor.exportTxt') }}</div>
+                <div class="menu-item" @click="exportDoc('html')">{{ t('editor.exportHtml') }}</div>
+                <div class="menu-item" @click="exportDoc('doc')">{{ t('editor.exportDoc') }}</div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="editor-workspace">
+            <div 
+              id="richEditor" 
+              class="rich-editor" 
+              contenteditable="true" 
+              @mouseup="handleContextMenu" 
+              @keyup="handleContextMenu"
+              spellcheck="false"
+            ></div>
+            
+            <!-- 虚拟键盘 -->
+            <div class="editor-keyboard" v-show="showEditorKeyboard">
+              <div class="keyboard-row" v-for="(row, idx) in keyboardLayout" :key="idx">
+                <button v-for="key in row" :key="key" class="key-btn" @click="insertEditorChar(key)">{{ key }}</button>
+              </div>
+            </div>
+            
+            <!-- 右键菜单 -->
+            <div class="context-menu" v-show="showContextMenu" :style="{top: contextMenuY + 'px', left: contextMenuX + 'px'}">
+              <div class="menu-item" @click="translateSelectedText">{{ t('editor.translateSelected') }}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 用户主页(仪表盘)模块 -->
+      <section v-show="activeModule === 'dashboard'" class="module dashboard-module" id="dashboard">
+        <header class="module-header">
+          <h1>{{ t('dashboard.title') }}</h1>
+        </header>
+        
+        <div class="dashboard-container" v-if="userInfo">
+          <div class="dashboard-stats">
+            <div class="stat-card">
+              <div class="stat-icon">🔄</div>
+              <div class="stat-info">
+                <h3>{{ t('dashboard.transCount') }}</h3>
+                <p class="stat-num">{{ userHistory.translationCount || 0 }}</p>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon">📷</div>
+              <div class="stat-info">
+                <h3>{{ t('dashboard.ocrCount') }}</h3>
+                <p class="stat-num">{{ userHistory.ocrCount || 0 }}</p>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon">🎓</div>
+              <div class="stat-info">
+                <h3>{{ t('dashboard.learnLevels') }}</h3>
+                <p class="stat-num">{{ Object.keys(userProgress).length || 0 }}</p>
+              </div>
+            </div>
+          </div>
+          
+          <div class="dashboard-content">
+            <div class="history-section">
+              <h2><span class="icon">🕒</span> {{ t('dashboard.recentActivities') }}</h2>
+              <div class="history-list">
+                <div class="history-item" v-for="(item, index) in userHistory.recentActivities" :key="index">
+                  <div class="history-icon">{{ item.icon }}</div>
+                  <div class="history-detail">
+                    <h4>{{ item.title }}</h4>
+                    <p>{{ item.desc }}</p>
+                    <span class="history-time">{{ item.time }}</span>
+                  </div>
+                  <button class="btn-secondary small" @click="jumpToModule(item.module)">{{ t('dashboard.view') }}</button>
+                </div>
+                <div v-if="!userHistory.recentActivities || userHistory.recentActivities.length === 0" class="empty-state">
+                  {{ t('dashboard.noActivities') }}
+                </div>
+              </div>
+            </div>
+            
+            <div class="progress-section">
+              <h2><span class="icon">📈</span> {{ t('dashboard.learningProgress') }}</h2>
+              <div class="progress-list">
+                <div class="progress-item" v-for="level in levels" :key="level.id">
+                  <div class="progress-header">
+                    <h4>{{ sysLang === 'mn' && (level.titleMn || level.nameMn) ? (level.titleMn || level.nameMn) : (level.title || level.name) }}</h4>
+                    <span class="score" v-if="userProgress[level.id]">{{ userProgress[level.id].score }}{{ t('dashboard.score') }}</span>
+                    <span class="score unstarted" v-else>{{ t('dashboard.notStarted') }}</span>
+                  </div>
+                  <div class="progress-bar-container">
+                    <div class="progress-fill" :style="{width: userProgress[level.id] ? '100%' : '0%'}"></div>
+                  </div>
+                  <button class="btn-primary small mt-10" @click="jumpToLearning(level)">
+                    {{ userProgress[level.id] ? t('dashboard.review') : t('dashboard.goLearn') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+    
+    <!-- 模态框组件 -->
+    
+    <!-- 登录模态框 -->
+    <div class="modal-overlay" v-if="showLoginModal" @click.self="showLoginModal = false">
+      <div class="modal-content auth-modal">
+        <h2>{{ t('auth.loginTitle') }}</h2>
+        <button class="btn-close" @click="showLoginModal = false">✕</button>
+        <div class="form-group">
+          <label>{{ t('auth.username') }}</label>
+          <input type="text" v-model="loginForm.usernameOrEmail" :placeholder="t('auth.usernamePlaceholder')">
+        </div>
+        <div class="form-group">
+          <label>{{ t('auth.password') }}</label>
+          <input type="password" v-model="loginForm.password" :placeholder="t('auth.passwordPlaceholder')" @keyup.enter="login">
+        </div>
+        <div class="error-msg" v-if="loginError">{{ loginError }}</div>
+        <button class="btn-primary full-width" @click="login" :disabled="isLogging">
+          {{ isLogging ? t('auth.logging') : t('auth.loginBtn') }}
+        </button>
+        <p class="auth-switch">
+          {{ t('auth.noAccount') }} <a href="#" @click.prevent="showLoginModal = false; showRegisterModal = true">{{ t('auth.goRegister') }}</a>
+        </p>
+      </div>
+    </div>
+    
+    <!-- 注册模态框 -->
+    <div class="modal-overlay" v-if="showRegisterModal" @click.self="showRegisterModal = false">
+      <div class="modal-content auth-modal">
+        <h2>{{ t('auth.registerTitle') }}</h2>
+        <button class="btn-close" @click="showRegisterModal = false">✕</button>
+        <div class="form-group">
+          <label>{{ t('auth.regUsername') }}</label>
+          <input type="text" v-model="registerForm.username" :placeholder="t('auth.usernamePlaceholder')">
+        </div>
+        <div class="form-group">
+          <label>{{ t('auth.email') }}</label>
+          <input type="email" v-model="registerForm.email" :placeholder="t('auth.emailPlaceholder')">
+        </div>
+        <div class="form-group">
+          <label>{{ t('auth.nickname') }}</label>
+          <input type="text" v-model="registerForm.nickname" :placeholder="t('auth.nicknamePlaceholder')">
+        </div>
+        <div class="form-group">
+          <label>{{ t('auth.password') }}</label>
+          <input type="password" v-model="registerForm.password" :placeholder="t('auth.passwordPlaceholder')" @keyup.enter="register">
+        </div>
+        <div class="error-msg" v-if="registerError">{{ registerError }}</div>
+        <button class="btn-primary full-width" @click="register" :disabled="isRegistering">
+          {{ isRegistering ? t('auth.registering') : t('auth.registerBtn') }}
+        </button>
+        <p class="auth-switch">
+          {{ t('auth.hasAccount') }} <a href="#" @click.prevent="showRegisterModal = false; showLoginModal = true">{{ t('auth.goLogin') }}</a>
+        </p>
+      </div>
+    </div>
+    
+    <!-- 词条详情模态框 -->
+    <div class="modal-overlay" v-if="showTermModal && currentTerm" @click.self="showTermModal = false">
+      <div class="modal-content term-modal">
+        <button class="btn-close" @click="showTermModal = false">✕</button>
+        <h2 class="term-title-mn large">{{ currentTerm.mongolian }}</h2>
+        <h2 class="term-title-zh">{{ currentTerm.name }}</h2>
+        <div class="term-divider"></div>
+        <p class="term-detail">{{ currentTerm.detailDesc }}</p>
+      </div>
+    </div>
+    
+    <!-- 书籍阅读模态框 -->
+    <div class="modal-overlay" v-if="showBookModal && currentBook" @click.self="showBookModal = false">
+      <div class="modal-content book-modal">
+        <button class="btn-close" @click="showBookModal = false">✕</button>
+        <div class="book-header">
+          <h2>{{ currentBook.title }} <span class="book-author">/ {{ currentBook.author }}</span></h2>
+        </div>
+        <div class="book-reader">
+          <div class="book-page mn-page">
+            <pre class="mn-text-vertical">{{ currentBook.contentMn }}</pre>
+          </div>
+          <div class="book-page zh-page">
+            <pre>{{ currentBook.contentZh }}</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+  </div>
+</div>
+
+
+<script src="js/app.js"></script>
+</body>
+</html>

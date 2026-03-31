@@ -1,0 +1,70 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: translate-backend
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 10MB
+  
+  # 数据库配置
+  datasource:
+    url: jdbc:h2:file:./data/translate_db;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  
+  # JPA配置
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+        "[format_sql]": true
+  
+  # H2控制台配置（开发环境）
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+# 自定义配置
+custom:
+  # OCR模型配置
+  ocr:
+    model:
+      enabled: true  # 是否启用OCR模型
+      path: ./models/ocr  # OCR模型文件路径（目录）
+      type: default  # 模型类型，用于工厂创建模型实例（例如：paddleocr, easyocr, onnx等）
+      config: ""  # 模型额外配置（JSON格式字符串，可选）
+
+  # 翻译模型配置
+  translation:
+    api:
+      # 小牛翻译 API Key，需在 https://niutrans.com/ 申请
+      key: "YOUR_NIUTRANS_API_KEY_HERE"
+    model:
+      enabled: true  # 是否启用翻译模型
+      path: ./models/translation  # 翻译模型文件路径（目录）
+      type: default  # 模型类型，用于工厂创建模型实例（例如：onnx, tensorflow, pytorch等）
+      config: ""  # 模型额外配置（JSON格式字符串，可选）
+
+  # JWT配置
+  jwt:
+    secret: translate-secret-key-change-in-production-environment-minimum-256-bits
+    expiration: 86400000  # 24小时（毫秒）
+
+# 日志配置
+logging:
+  level:
+    "[com.translate]": INFO
+    "[org.springframework]": INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
